@@ -82,6 +82,12 @@ class _SeatMapHomeState extends State<SeatMapHome> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(11),
                 child: InteractiveViewer(
+                  // Allow the child to exceed the viewer bounds. Without this,
+                  // the seat map would overflow if it is larger than the
+                  // available space. The user can then pan and zoom to reach
+                  // any part of the content.
+                  constrained: false,
+
                   // ---- Property 1: minScale ----
                   // The smallest zoom level the user is allowed to reach.
                   // Lower values let the user zoom out further to see more
@@ -109,7 +115,10 @@ class _SeatMapHomeState extends State<SeatMapHome> {
                   // Allow pinch-to-zoom
                   scaleEnabled: true,
 
-                  child: Center(child: seatMap),
+                  // When constrained is false, the child can be larger than
+                  // the viewport. InteractiveViewer handles clipping and
+                  // lets the user pan to reach any part of the content.
+                  child: seatMap,
                 ),
               ),
             ),
