@@ -29,11 +29,17 @@ class SeatMapHome extends StatefulWidget {
   State<SeatMapHome> createState() => _SeatMapHomeState();
 }
 
-class _SeatMapHomeState extends State<SeatMapHome> {
+class _SeatMapHomeState extends State<SeatMapHome>
+    with SingleTickerProviderStateMixin {
   // ---- InteractiveViewer property values ----
   double _minScale = 0.7;
   double _maxScale = 3.0;
   double _boundaryMarginValue = 20.0;
+
+  // ---- Transformation controller ----
+  // Keeps the current pan/zoom state alive across rebuilds so that
+  // adjusting a slider does not reset the view to 1.0x every time.
+  late final TransformationController _transformController;
 
   // ---- Seat selection state ----
   final Set<String> _selectedSeats = {};
@@ -45,6 +51,36 @@ class _SeatMapHomeState extends State<SeatMapHome> {
   static const int _regularCols = 12;
   static const int _balconyRows = 2;
   static const int _balconyCols = 14;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformController = TransformationController();
+  }
+
+  @override
+  void dispose() {
+    _transformController.dispose();
+    super.dispose();
+  }
+
+  /// Animates the view to a target scale so the property change is
+  /// immediately visible. Without this, changing minScale or maxScale
+  /// only adjusts the allowed range -- the current zoom stays the same
+  /// and the change is invisible until the user pinches.
+  void _animateToScale(double targetScale) {
+    // Build a scale matrix manually to avoid deprecated scale() API.
+    final matrix = Matrix4.diagonal3Values(targetScale, targetScale, 1.0);
+    _transformController.value = matrix;
+  }
+
+  /// Pans the view to the left edge so boundaryMargin's effect is visible.
+  void _animateToEdge(double margin) {
+    // Pan left far enough that the margin creates visible breathing room.
+    final matrix = Matrix4.diagonal3Values(1.0, 1.0, 1.0);
+    matrix.setTranslationRaw(-100.0, 0.0, 0.0);
+    _transformController.value = matrix;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,10 +118,10 @@ class _SeatMapHomeState extends State<SeatMapHome> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(11),
                 child: InteractiveViewer(
-                  // Allow the child to exceed the viewer bounds. Without this,
-                  // the seat map would overflow if it is larger than the
-                  // available space. The user can then pan and zoom to reach
-                  // any part of the content.
+                  // Keep the transform alive across rebuilds.
+                  transformationController: _transformController,
+
+                  // Allow the child to exceed the viewer bounds.
                   constrained: false,
 
                   // ---- Property 1: minScale ----
@@ -109,15 +145,9 @@ class _SeatMapHomeState extends State<SeatMapHome> {
                   // gives more breathing room when panning to the edges.
                   boundaryMargin: EdgeInsets.all(_boundaryMarginValue),
 
-                  // Pan enabled so users can drag around the seat map
                   panEnabled: true,
-
-                  // Allow pinch-to-zoom
                   scaleEnabled: true,
 
-                  // When constrained is false, the child can be larger than
-                  // the viewport. InteractiveViewer handles clipping and
-                  // lets the user pan to reach any part of the content.
                   child: seatMap,
                 ),
               ),
@@ -168,7 +198,12 @@ class _SeatMapHomeState extends State<SeatMapHome> {
                         'Minimum zoom level. Drag left to let users zoom out '
                         'farther. Drag right to restrict zoom-out, keeping the '
                         'map closer to its original size.',
-                    onChanged: (v) => setState(() => _minScale = v),
+                    onChanged: (v) {
+                      setState(() => _minScale = v);
+                      // Immediately zoom to the new minimum so the change
+                      // is visible: the seat map shrinks to the new floor.
+                      _animateToScale(v);
+                    },
                   ),
                   const SizedBox(height: 10),
 
@@ -186,7 +221,12 @@ class _SeatMapHomeState extends State<SeatMapHome> {
                         'Maximum zoom level. Drag right to let users zoom in '
                         'deeper to inspect individual seats. Drag left to cap '
                         'the zoom for a broader view of the venue.',
-                    onChanged: (v) => setState(() => _maxScale = v),
+                    onChanged: (v) {
+                      setState(() => _maxScale = v);
+                      // Immediately zoom to the new maximum so the change
+                      // is visible: the seat map magnifies to the new ceiling.
+                      _animateToScale(v);
+                    },
                   ),
                   const SizedBox(height: 10),
 
@@ -204,7 +244,29 @@ class _SeatMapHomeState extends State<SeatMapHome> {
                         'Extra space (in pixels) beyond the edges of the seat '
                         'map that the user can still pan into. Prevents content '
                         'from sticking right against the viewer edge.',
-                    onChanged: (v) => setState(() => _boundaryMarginValue = v),
+                    onChanged: (v) {
+                      setState(() => _boundaryMarginValue = v);
+                      // Pan to an edge so the margin (or lack thereof) is
+                      // immediately apparent.
+                      _animateToEdge(v);
+                    },
+                  ),
+
+                  // Quick reset button
+                  const SizedBox(height: 12),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _minScale = 0.7;
+                          _maxScale = 3.0;
+                          _boundaryMarginValue = 20.0;
+                        });
+                        _transformController.value = Matrix4.identity();
+                      },
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Reset all properties'),
+                    ),
                   ),
                 ],
               ),
