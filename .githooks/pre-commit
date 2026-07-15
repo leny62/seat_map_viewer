@@ -1,0 +1,42 @@
+#!/bin/bash
+# Pre-commit hook: strip AI/agent configuration files from the commit.
+# These files are useful during development but should not be published.
+
+set -e
+
+# Patterns of files and directories that should never be committed.
+# Uses bash glob matching (not regex). Add or remove as needed.
+AI_PATTERNS=(
+  ".claude/*"
+  ".claude"
+  "CLAUDE.md"
+  ".cursor/*"
+  ".cursorrules"
+  ".github/copilot-instructions.md"
+  ".windsurfrules"
+  ".agent/*"
+  "*.cline"
+  ".claude.json"
+)
+
+STAGED_FILES=$(git diff --cached --name-only)
+REMOVED_ANY=false
+
+for file in $STAGED_FILES; do
+  for pattern in "${AI_PATTERNS[@]}"; do
+    # Use bash [[ ]] with == for glob pattern matching
+    if [[ "$file" == $pattern ]]; then
+      echo "[pre-commit] Removing AI/agent file from staging: $file"
+      git reset -- "$file" 2>/dev/null || true
+      REMOVED_ANY=true
+      break
+    fi
+  done
+done
+
+if $REMOVED_ANY; then
+  echo "[pre-commit] AI/agent files were unstaged. You can still commit the rest."
+  echo "[pre-commit] To override, use: git commit --no-verify"
+fi
+
+exit 0
